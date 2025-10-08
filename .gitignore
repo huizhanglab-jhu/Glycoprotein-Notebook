@@ -1,0 +1,9 @@
+
+/.streamlit
+/.vscode
+*.pyc
+/user_data
+fir-admin-yhu-firebase-adminsdk-zz0nl-9549117044.json
+/public_data
+/database
+apps/database/gencode_v42_basic_chr_combined_contaminants.gpquest3.sqlite

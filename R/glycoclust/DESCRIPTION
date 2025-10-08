@@ -1,0 +1,27 @@
+Package: glycoclust
+Type: Package
+Title: What the Package Does (Title Case)
+Version: 0.1.0
+Author: Yingwei Hu
+Maintainer: The package maintainer <yhu39@jhu.edu>
+Description: More about what it does (maybe more than one line)
+    Use four spaces when indenting paragraphs within the Description.
+License: Apache-2.0
+Encoding: UTF-8
+LazyData: true
+Imports:
+    dplyr,
+    plyr,
+    tidyr,
+    tibble,
+    data.table,
+    NMF,
+    jsonlite,
+    ComplexHeatmap,
+    Biobase,
+    yaml
+Suggests:
+    BiocManager,
+    testthat (>= 3.0.0)
+RoxygenNote: 7.3.2
+Config/testthat/edition: 3

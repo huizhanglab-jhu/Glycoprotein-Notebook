@@ -1,0 +1,38 @@
+---
+title: "sample_Manhatton"
+output: html_document
+date: "2025-09-10"
+---
+
+```{r}
+wd <- file.path("F:","project","GlycoproteinNotebook","analysis","output","pre-computed","PDAC_PandG_271_272","cluster")
+survival_path <- file.path(wd,"NMF_optK-3_sample_survival_data.tsv")
+survival_data <- read.table(survival_path,sep="\t", header=TRUE,na.strings = "N/A")
+
+```
+```{r}
+library(ggplot2)
+library(ggalluvial)
+
+df <- survival_data
+df[is.na(df)] <- "N/A"
+df[df == ""] <- "N/A"
+
+ggplot(df, aes(axis1 = NMF, axis2 =Group , axis3 = xCell, y = 1)) +
+  geom_alluvium(aes(fill = Group)) +
+  geom_stratum() +
+  geom_text(stat = "stratum", aes(label = after_stat(stratum))) +
+  scale_x_discrete(limits = c("C1/C2", "xCell", "glycoNMF"), expand = c(.05, .05)) +
+  theme_minimal() +
+  coord_fixed(ratio = 0.02) +
+  theme(
+    legend.position = "bottom",
+    axis.title.y = element_blank(),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank()
+  )
+
+
+
+```
+

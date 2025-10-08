@@ -1,0 +1,198 @@
+---
+title: "PDAC_cluster"
+output: html_document
+date: "2025-06-19"
+editor_option:
+  chunk_output_type: console
+---
+Load library of "reticulate" and set the python env
+```{r}
+library(NMF)
+```
+
+```{python}
+# import numpy as np
+# import pandas as pd
+# from tqdm import tqdm
+# import sys, re,os
+# from pathlib import Path
+# omicsone_path = Path(r"C:\Users\yhu39\Github\omicsone")
+# sys.path.append(str(omicsone_path))
+```
+
+```{r}
+devtools::load_all()
+set.seed(123456)
+seed = 123456
+```
+load the data matrix
+```{r}
+matrix_path <- system.file("extdata", "PDAC_nglycoform-glycosite_matrix-log2_ratios-MD_norm_GPNB_cleaned.tsv",
+                           package = "glycoclust")
+data <- read.table(matrix_path, sep="\t", header=TRUE, stringsAsFactors = FALSE, row.names=1)
+```
+
+Get the 105 tumor samples' names
+```{r}
+meta_path <- system.file("extdata", "PDAC_meta_GlycoproteinNotebook.xlsx",
+                           package = "glycoclust")
+tumor_samples_table <- readxl::read_excel(meta_path,sheet="Tumor_Samples", col_names=FALSE)
+tumor_samples_vec <- tumor_samples_table[[1]]
+tumor_samples_list <- sapply(strsplit(tumor_samples_vec,"\\."), function(x){
+  if (length(x) >=2) paste(x[1:2],collapse = ".") else NA
+})
+tumor_samples <- unique(na.omit(tumor_samples_list))
+tumor_samples <- gsub("-",".", tumor_samples)
+```
+ clean data
+```{r}
+# get columns that match the tumor samples
+matched_cols <- intersect(colnames(data), tumor_samples)
+
+# filter the  data table
+data_tumors <- data[, matched_cols, drop=FALSE]
+
+data_tumors_complete <- data_tumors[complete.cases(data_tumors),]
+
+```
+
+create non-negative matrix
+```{r}
+data_trans <- nn_ztrans2(data_tumors_complete)
+data_z <- data_trans$z
+data_nn <- data_trans$nn
+print(dim(data_z))
+print(dim(data_nn))
+```
+```{r}
+out_dir <- file.path("C:","Users","yhu39","Documents","GitHub","glycoclust","inst","extdata")
+result_path <- file.path(out_dir,"nmf_result.rds")
+```
+
+run nmf from rank 2 to 10 to select the best k
+```{r}
+if (file.exists(result_path)) {
+  result <- readRDS(result_path)
+  message("Loaded cached NMF result")
+} else{
+  result <- NMF::nmf(
+    data_nn,
+    seq(2, 10),
+    method = "brunet",
+    nrun = 30,
+    seed = 123456
+  )
+  saveRDS(result, result_path)
+}
+```
+
+create consensus map figure
+```{r}
+consensusmap_path <- file.path(out_dir, "nmf_consensus_map.tiff")
+tiff(filename = consensusmap_path, width = 1200, height = 1200, units="px", res=100)
+NMF::consensusmap(result, labCol=NA, labRow=NA)
+dev.off()
+```
+
+create figures of cophenetic ,  dispension, and etc
+```{r}
+plot_figure_path <- file.path(out_dir, "nmf_plots.tiff")
+tiff(filename = plot_figure_path, width = 1200, height = 1200, units = "px", res=100)
+print(plot(result))
+dev.off()
+```
+```{r}
+opt_k = glycoclust::find_optimal_k(result,2,10, out_dir)
+```
+
+```{r}
+result_path <- file.path(out_dir, "nmf_result_optK.rds")
+if (file.exists(result_path)) {
+  result.opt_k <- readRDS(result_path)
+  message("Loaded cached NMF result")
+} else{
+  result.opt_k <- NMF::nmf(
+    data_nn,
+    as.integer(opt_k),
+    method = "brunet",
+    nrun = 500,
+    seed = seed
+  )
+  saveRDS(result.opt_k, result_path)
+}
+```
+
+get cluster membership score
+```{r}
+clustMem.opt_k <- calculate_member_scores(result.opt_k, opt_k, out_dir)
+```
+
+
+```{r}
+
+featMem_res1 <- extract_marker_method1(result.opt_k, data_nn, feature_prob_th =
+                                         0.8, top_n=0)
+
+```
+
+```{r}
+cluster_feature_counts_meth1 <- count_cluster_features(featMem_res1)
+cluster_direction_counts_meth1 <- count_cluster_direction_features(featMem_res1)
+```
+
+
+```{r}
+features_by_kim <- NMF::extractFeatures(result.opt_k)
+```
+
+```{r}
+# 打印每个特征在每个 cluster 中的贡献 (basis matrix)
+print_feature_contributions <- function(result_optK) {
+  basis_mat <- NMF::basis(result_optK)  # W matrix: features x clusters
+  df <- as.data.frame(basis_mat)
+  df <- tibble::rownames_to_column(df, var = "Feature")
+  colnames(df)[-1] <- paste0("Cluster", seq_len(ncol(df)))
+  return(df)
+}
+
+feature_contri <- print_feature_contributions(result.opt_k)
+```
+
+```{r}
+featMem_res2 <- extract_marker_method2(result.opt_k,threshold=0.8)
+```
+```{r}
+cluster_feature_counts_meth2 <- count_cluster_features(featMem_res2)
+cluster_direction_counts_meth2 <- count_cluster_direction_features(featMem_res2)
+```
+```{r}
+featMem_res3 <- extract_marker_method3(result.opt_k,top_n=300)
+```
+
+```{r}
+library(dplyr)
+
+gene_sets <- featMem_res1 %>%
+  filter(Direction == "pos") %>%
+  group_by(NMF.cluster) %>%
+  summarize(genes = list(unique(Gene))) %>%
+  deframe()
+```
+
+```{r}
+library(VennDiagram)
+library(grid)
+
+venn.plot <- venn.diagram(
+  x = gene_sets,
+  filename = file.path(out_dir,"venn_plot.png"),
+  output = TRUE
+)
+
+```
+
+```{r}
+library(ggVennDiagram)
+p <- ggVennDiagram(gene_sets)
+ggsave(file.path(out_dir,"ggvenndiagram_plot.png"), plot=p, width=6, height=6, dpi=300)
+```
